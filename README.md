@@ -6,9 +6,9 @@
 
 A minimalist productivity tool designed for managing tasks and organizing daily execution.
 
-DailyBoard was originally created as a way to learn Rust and explore desktop application development. The application is built with a **Tauri + Rust backend** written entirely from scratch and frontend developed with assistance from **Claude Code**. (for V1)
+DailyBoard was originally created as a way to learn Rust and explore desktop application development. The application is built with a **Tauri + Rust backend** written entirely by human from scratch and front-end developed with assistance from **Claude Code**. (for **V1**)
 
-For V2 changes Claude Code was used to expedite the feature additons to the app.
+For V2 changes **Claude Code** was used to expedite the feature additions to the app.
 
 The goal of DailyBoard is to provide a simple, focused task management experience without unnecessary complexity.
 
@@ -30,12 +30,16 @@ To uninstall:
 nix profile remove dailyboard
 ```
 
-## Install (Windows)
+## Install (Windows/Mac)
 
 Download the latest installer from the [Releases page](https://github.com/asr41/DailyBoard/releases):
 
+**Windows**
 - `DailyBoard_<version>_x64-setup.exe` — NSIS installer (recommended)
 - `DailyBoard_<version>_x64_en-US.msi` — MSI installer
+
+**Mac**
+- `DailyBoard_<version>_aarch64.dmg`
 
 ## Tech Stack
 
