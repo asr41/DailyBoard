@@ -4,6 +4,7 @@ import { ArchivedDetailPanel } from "../components/ArchivedDetailPanel";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Chevron, RestoreIcon, TrashIcon } from "../components/icons";
 import { archivedISO, formatShortDate } from "../utils/taskUtils";
+import { api } from "../api";
 
 interface Props {
   data: AppData;
@@ -72,12 +73,12 @@ export function ArchivePage({ data, mutate }: Props) {
   const catById = new Map(data.categories.map(c => [c.id, c]));
 
   const handleRestore = (ids: string[]) => {
-    mutate(() => import("../api").then(m => m.api.updateArchivedTasks(ids, {
+    mutate(() => api.updateArchivedTasks(ids, {
       state: "NotStarted",
       name: null, category_id: null, description: null,
       priority: null, due_date: null, remove_due_date: null,
       recurrence: null, remove_recurrence: null,
-    })));
+    }));
     setSelectedIds(new Set());
     if (detailTask && ids.includes(detailTask.id)) setDetailTask(null);
   };
@@ -89,7 +90,7 @@ export function ArchivePage({ data, mutate }: Props) {
         : `Delete ${ids.length} tasks?`,
       onConfirm: () => {
         setConfirmState(null);
-        mutate(() => import("../api").then(m => m.api.deleteTasks(ids)));
+        mutate(() => api.deleteTasks(ids));
         setSelectedIds(new Set());
         if (detailTask && ids.includes(detailTask.id)) setDetailTask(null);
       },
@@ -97,7 +98,7 @@ export function ArchivePage({ data, mutate }: Props) {
   };
 
   const handleRestoreCat = (id: string) => {
-    mutate(() => import("../api").then(m => m.api.unarchiveCategories([id])));
+    mutate(() => api.unarchiveCategories([id]));
   };
 
   const handleDeleteCat = (id: string, name: string) => {
@@ -105,7 +106,7 @@ export function ArchivePage({ data, mutate }: Props) {
       message: `Delete category "${name}" and all its tasks?`,
       onConfirm: () => {
         setConfirmState(null);
-        mutate(() => import("../api").then(m => m.api.deleteCategories([id])));
+        mutate(() => api.deleteCategories([id]));
       },
     });
   };

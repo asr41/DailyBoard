@@ -6,6 +6,7 @@ import { MainPage } from "./pages/MainPage";
 import { CompletedPage } from "./pages/CompletedPage";
 import { ArchivePage } from "./pages/ArchivePage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { NoticeDialog } from "./components/NoticeDialog";
 
 export type Page = "main" | "completed" | "archive" | "settings";
 
@@ -13,6 +14,7 @@ export default function App() {
   const [page,          setPage]          = useState<Page>("main");
   const [data,          setData]          = useState<AppData | null>(null);
   const [sidebarOpen,   setSidebarOpen]   = useState(false);
+  const [notice,        setNotice]        = useState<string | null>(null);
   const [mode, setMode] = useState<AppMode>(() => {
     const s = localStorage.getItem("viewMode");
     return (s === "simple" || s === "default") ? s : "default";
@@ -29,7 +31,10 @@ export default function App() {
   }, []);
 
   // Initial load
-  useEffect(() => { loadData(); }, [loadData]);
+  useEffect(() => {
+    loadData();
+    api.takeStartupWarning().then(w => { if (w) setNotice(w); }).catch(() => {});
+  }, [loadData]);
 
   // Periodic refresh — runs recurring task resets, due-date promotions, auto-clear
   useEffect(() => {
@@ -47,6 +52,8 @@ export default function App() {
       await loadData();
     } catch (e) {
       console.error("Command failed:", e);
+      setNotice(String(e));
+      await loadData().catch(() => {});
     }
   }, [loadData]);
 
@@ -59,8 +66,9 @@ export default function App() {
         {page === "main"      && <MainPage      data={data} mutate={mutate} mode={mode} />}
         {page === "completed" && <CompletedPage data={data} mutate={mutate} />}
         {page === "archive"   && <ArchivePage   data={data} mutate={mutate} />}
-        {page === "settings"  && <SettingsPage  data={data} mutate={mutate} mode={mode} onSetMode={setViewMode} onRefreshData={loadData} />}
+        {page === "settings"  && <SettingsPage  data={data} mutate={mutate} mode={mode} onSetMode={setViewMode} onRefreshData={loadData} onError={setNotice} />}
       </main>
+      {notice && <NoticeDialog message={notice} onClose={() => setNotice(null)} />}
     </div>
   );
 }

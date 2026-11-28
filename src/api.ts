@@ -14,6 +14,9 @@ export const api = {
   refresh: (): Promise<AppData> =>
     invoke("refresh_and_get_data"),
 
+  takeStartupWarning: (): Promise<string | null> =>
+    invoke("take_startup_warning"),
+
   // --- Tasks ---
   addTask: (categoryId: string, name: string, description: string): Promise<void> =>
     invoke("add_task", { categoryId, name, description }),

@@ -13,36 +13,30 @@ pub struct AppData {
     not_started: Vec<Task>,
     in_progress: Vec<Task>,
     visible_completed: Vec<Task>,// hide_completed_delay filters for main page
-    completed: Vec<Task>, // all completed task for the completed page 
+    completed: Vec<Task>, // all completed task for the completed page
     archived: Vec<Task>,
     categories: Vec<Category>,
     groups: Vec<Group>,
     settings: Settings,
 }
 
-#[tauri::command]
-//periodic refresh after startup
-pub fn refresh_and_get_data(state: TauriState<AppState>) -> AppData{
-    //lock to read form manager, unwrap incase previous thread didnt crash while holding lock 
+//general helpers to reduce code repetition
+
+// Locks the manager, runs f function on manager, saves, and returns whatever f returned.
+// Generic over T so it works for variety of commands
+// a failed save comes back as Err so the UI can show it
+fn with_manager<T>(state: &AppState, f: impl FnOnce(&mut Manager)-> T) -> Result<T, String> {
+    //lock to read form manager, unwrap incase previous thread didnt crash while holding lock
     //unwrap => expect a helthy mutext (not poisened by some panic) if not panic
     let mut manager = state.manager.lock().unwrap();
+    let result = f(&mut manager);
+    //by doing .clone and ending the statement the temp MutexGaurd drops immmediatly not held.
+    let path = state.save_path.lock().unwrap().clone();
+    manager.save_to_file(&path).map_err(|e| format!("Failed to save: {e}"))?;
+    Ok(result)
+}
 
-    manager.check_and_reset_recurring_tasks();
-    manager.check_due_date_promotions();
-    manager.apply_auto_clear();
-
-    //save_to_file takes path: &str 
-    //unwarp proper UTF-8 converted into string or panic
-    let path = {
-        let save_path = state.save_path.lock().unwrap();
-        save_path.clone()
-    };
-
-    match manager.save_to_file(&path){
-        Ok(()) =>{},
-        Err(e) => eprintln!("Failed to save: {e}"),
-    }
-
+fn frame(manager: &Manager) -> AppData {
     AppData {
         not_started: manager.get_not_started(),
         in_progress: manager.get_in_progress(),
@@ -53,316 +47,123 @@ pub fn refresh_and_get_data(state: TauriState<AppState>) -> AppData{
         groups: manager.get_groups(),
         settings: manager.get_settings().clone(),
     }
+}
+
+
+#[tauri::command]
+//periodic refresh after startup
+pub fn refresh_and_get_data(state: TauriState<AppState>) -> Result<AppData, String> {
+    with_manager(&state, |manager| {
+        manager.check_and_reset_recurring_tasks();
+        manager.check_due_date_promotions();
+        manager.apply_auto_clear();
+        frame(manager)
+    })
 }
 
 #[tauri::command]
 pub fn get_all_data(state: TauriState<AppState>) -> AppData{
-    let manager = state.manager.lock().unwrap(); //display doesnt need mut
-    AppData {
-        not_started: manager.get_not_started(),
-        in_progress: manager.get_in_progress(),
-        visible_completed: manager.get_visible_completed(),
-        completed: manager.get_completed(),
-        archived: manager.get_archived(),
-        categories: manager.get_categories(),
-        groups: manager.get_groups(),
-        settings: manager.get_settings().clone(),
-    }
+    frame(&state.manager.lock().unwrap()) //display doesnt need mut
 }
 
 #[tauri::command]
-pub fn add_task(state: TauriState<AppState>, name: String, category_id: Uuid, description: String) {
-    let mut manager = state.manager.lock().unwrap();
-    manager.add_task(name, category_id, description);
-    //save_to_file takes path: &str 
-    let path = {
-        let save_path = state.save_path.lock().unwrap();
-        save_path.clone()
-    };
-
-    match manager.save_to_file(&path){
-        Ok(()) =>{},
-        Err(e) => eprintln!("Failed to save: {e}"),
-    }
+pub fn take_startup_warning(state: TauriState<AppState>) -> Option<String> {
+    state.startup_warning.lock().unwrap().take()
 }
+
+#[tauri::command]
+pub fn add_task(state: TauriState<AppState>, name: String, category_id: Uuid, description: String) -> Result<(), String> {
+    with_manager(&state, |manager| manager.add_task(name, category_id, description))
+}
+
 #[tauri::command]
 pub fn update_task(state: TauriState<AppState>, id: Uuid, update: TaskUpdate) -> Result<(), String> {
-    let mut manager = state.manager.lock().unwrap();
-    let result = manager.update_task(id, update);
-    let path = {
-        let save_path = state.save_path.lock().unwrap();
-        save_path.clone()
-    };
-
-    match manager.save_to_file(&path){
-        Ok(()) =>{},
-        Err(e) => eprintln!("Failed to save: {e}"),
-    }
-    result
+    with_manager(&state, |manager| manager.update_task(id, update))?
 }
 
 #[tauri::command]
-pub fn update_tasks(state: TauriState<AppState>, ids: Vec<Uuid>, update: TaskUpdate)-> usize {
-    let mut manager = state.manager.lock().unwrap();
-    let result = manager.update_tasks(&ids, update);
-    let path = {
-        let save_path = state.save_path.lock().unwrap();
-        save_path.clone()
-    };
-
-    match manager.save_to_file(&path){
-        Ok(()) =>{},
-        Err(e) => eprintln!("Failed to save: {e}"),
-    }
-    result
+pub fn update_tasks(state: TauriState<AppState>, ids: Vec<Uuid>, update: TaskUpdate) -> Result<usize, String> {
+    with_manager(&state, |manager| manager.update_tasks(&ids, update))
 }
 
 #[tauri::command]
-pub fn update_archived_task(state: TauriState<AppState>,id: Uuid, update: TaskUpdate) -> Result<(), String> {
-    let mut manager = state.manager.lock().unwrap();
-    let result = manager.update_archived_task(id, update);
-    let path = {
-        let save_path = state.save_path.lock().unwrap();
-        save_path.clone()
-    };
-
-    match manager.save_to_file(&path){
-        Ok(()) =>{},
-        Err(e) => eprintln!("Failed to save: {e}"),
-    }
-    result
+pub fn update_archived_task(state: TauriState<AppState>, id: Uuid, update: TaskUpdate) -> Result<(), String> {
+    with_manager(&state, |manager| manager.update_archived_task(id, update))?
 }
 
 #[tauri::command]
-pub fn update_archived_tasks(state: TauriState<AppState>, ids: Vec<Uuid>, update: TaskUpdate) -> usize {
-    let mut manager = state.manager.lock().unwrap();
-    let result = manager.update_archived_tasks(&ids, update);
-    let path = {
-        let save_path = state.save_path.lock().unwrap();
-        save_path.clone()
-    };
-
-    match manager.save_to_file(&path){
-        Ok(()) =>{},
-        Err(e) => eprintln!("Failed to save: {e}"),
-    }
-    result
+pub fn update_archived_tasks(state: TauriState<AppState>, ids: Vec<Uuid>, update: TaskUpdate) -> Result<usize, String> {
+    with_manager(&state, |manager| manager.update_archived_tasks(&ids, update))
 }
 
 #[tauri::command]
-pub fn delete_tasks(state: TauriState<AppState>, ids: Vec<Uuid>){
-    let mut manager = state.manager.lock().unwrap();
-    manager.delete_tasks(&ids);
-    let path = {
-        let save_path = state.save_path.lock().unwrap();
-        save_path.clone()
-    };
-
-    match manager.save_to_file(&path){
-        Ok(()) =>{},
-        Err(e) => eprintln!("Failed to save: {e}"),
-    }
+pub fn delete_tasks(state: TauriState<AppState>, ids: Vec<Uuid>) -> Result<(), String> {
+    with_manager(&state, |manager| manager.delete_tasks(&ids))
 }
 
 #[tauri::command]
-pub fn add_category	(state: TauriState<AppState>, name: String) -> Category {
-    let mut manager = state.manager.lock().unwrap();
-    let result = manager.add_category(name);
-    let path = {
-        let save_path = state.save_path.lock().unwrap();
-        save_path.clone()
-    };
-
-    match manager.save_to_file(&path){
-        Ok(()) =>{},
-        Err(e) => eprintln!("Failed to save: {e}"),
-    }
-    result
+pub fn add_category(state: TauriState<AppState>, name: String) -> Result<Category, String> {
+    with_manager(&state, |manager| manager.add_category(name))
 }
 
 #[tauri::command]
-pub fn rename_category(state: TauriState<AppState>,	id: Uuid, name: String) -> Result<(), String> {
-    let mut manager = state.manager.lock().unwrap();
-    let result = manager.rename_category(id, name);
-    let path = {
-        let save_path = state.save_path.lock().unwrap();
-        save_path.clone()
-    };
-
-    match manager.save_to_file(&path){
-        Ok(()) =>{},
-        Err(e) => eprintln!("Failed to save: {e}"),
-    }
-    result
+pub fn rename_category(state: TauriState<AppState>, id: Uuid, name: String) -> Result<(), String> {
+    with_manager(&state, |manager| manager.rename_category(id, name))?
 }
 
 #[tauri::command]
 pub fn reorder_categories(state: TauriState<AppState>, ordered_ids: Vec<Uuid>) -> Result<(), String> {
-    let mut manager = state.manager.lock().unwrap();
-    let result = manager.reorder_categories(&ordered_ids);
-    let path = {
-        let save_path = state.save_path.lock().unwrap();
-        save_path.clone()
-    };
-
-    match manager.save_to_file(&path){
-        Ok(()) =>{},
-        Err(e) => eprintln!("Failed to save: {e}"),
-    }
-    result
+    with_manager(&state, |manager| manager.reorder_categories(&ordered_ids))?
 }
 
 #[tauri::command]
-pub fn delete_categories(state: TauriState<AppState>, ids: Vec<Uuid>) {
-    let mut manager = state.manager.lock().unwrap();
-    manager.delete_categories(&ids);
-    let path = {
-        let save_path = state.save_path.lock().unwrap();
-        save_path.clone()
-    };
-
-    match manager.save_to_file(&path){
-        Ok(()) =>{},
-        Err(e) => eprintln!("Failed to save: {e}"),
-    }
+pub fn delete_categories(state: TauriState<AppState>, ids: Vec<Uuid>) -> Result<(), String> {
+    with_manager(&state, |manager| manager.delete_categories(&ids))
 }
 
 #[tauri::command]
-pub fn archive_categories(state: TauriState<AppState>, ids: Vec<Uuid>) {
-    let mut manager = state.manager.lock().unwrap();
-    manager.archive_categories(&ids);
-    let path = {
-        let save_path = state.save_path.lock().unwrap();
-        save_path.clone()
-    };
-
-    match manager.save_to_file(&path){
-        Ok(()) =>{},
-        Err(e) => eprintln!("Failed to save: {e}"),
-    }
+pub fn archive_categories(state: TauriState<AppState>, ids: Vec<Uuid>) -> Result<(), String> {
+    with_manager(&state, |manager| manager.archive_categories(&ids))
 }
 
 #[tauri::command]
-pub fn unarchive_categories(state: TauriState<AppState>, ids: Vec<Uuid>) {
-    let mut manager = state.manager.lock().unwrap();
-    manager.unarchive_categories(&ids);
-    let path = {
-        let save_path = state.save_path.lock().unwrap();
-        save_path.clone()
-    };
-
-    match manager.save_to_file(&path){
-        Ok(()) =>{},
-        Err(e) => eprintln!("Failed to save: {e}"),
-    }
+pub fn unarchive_categories(state: TauriState<AppState>, ids: Vec<Uuid>) -> Result<(), String> {
+    with_manager(&state, |manager| manager.unarchive_categories(&ids))
 }
 
 #[tauri::command]
-pub fn complete_categories(state: TauriState<AppState>, ids: Vec<Uuid>) {
-    let mut manager = state.manager.lock().unwrap();
-    manager.complete_categories(&ids);
-    let path = {
-        let save_path = state.save_path.lock().unwrap();
-        save_path.clone()
-    };
-
-    match manager.save_to_file(&path){
-        Ok(()) =>{},
-        Err(e) => eprintln!("Failed to save: {e}"),
-    }
+pub fn complete_categories(state: TauriState<AppState>, ids: Vec<Uuid>) -> Result<(), String> {
+    with_manager(&state, |manager| manager.complete_categories(&ids))
 }
 
 #[tauri::command]
-pub fn uncomplete_categories(state: TauriState<AppState>, ids: Vec<Uuid>) {
-    let mut manager = state.manager.lock().unwrap();
-    manager.uncomplete_categories(&ids);
-    let path = {
-        let save_path = state.save_path.lock().unwrap();
-        save_path.clone()
-    };
-
-    match manager.save_to_file(&path){
-        Ok(()) =>{},
-        Err(e) => eprintln!("Failed to save: {e}"),
-    }
+pub fn uncomplete_categories(state: TauriState<AppState>, ids: Vec<Uuid>) -> Result<(), String> {
+    with_manager(&state, |manager| manager.uncomplete_categories(&ids))
 }
 
 #[tauri::command]
 pub fn move_categories_to_group(state: TauriState<AppState>, ids: Vec<Uuid>, group_id: Option<Uuid>) -> Result<(), String> {
-    let mut manager = state.manager.lock().unwrap();
-    let result = manager.move_categories_to_group(&ids, group_id);
-    let path = {
-        let save_path = state.save_path.lock().unwrap();
-        save_path.clone()
-    };
-
-    match manager.save_to_file(&path){
-        Ok(()) =>{},
-        Err(e) => eprintln!("Failed to save: {e}"),
-    }
-    result
+    with_manager(&state, |manager| manager.move_categories_to_group(&ids, group_id))?
 }
 
 #[tauri::command]
-pub fn create_group(state: TauriState<AppState>, name: String)->Group {
-    let mut manager = state.manager.lock().unwrap();
-    let result = manager.create_group(name);
-    let path = {
-        let save_path = state.save_path.lock().unwrap();
-        save_path.clone()
-    };
-
-    match manager.save_to_file(&path){
-        Ok(()) =>{},
-        Err(e) => eprintln!("Failed to save: {e}"),
-    }
-    result
+pub fn create_group(state: TauriState<AppState>, name: String) -> Result<Group, String> {
+    with_manager(&state, |manager| manager.create_group(name))
 }
 
 #[tauri::command]
-pub fn rename_group(state: TauriState<AppState>,id: Uuid, name: String)->Result<(), String>{
-    let mut manager = state.manager.lock().unwrap();
-    let result = manager.rename_group(id, name);
-    let path = {
-        let save_path = state.save_path.lock().unwrap();
-        save_path.clone()
-    };
-
-    match manager.save_to_file(&path){
-        Ok(()) =>{},
-        Err(e) => eprintln!("Failed to save: {e}"),
-    }
-    result
+pub fn rename_group(state: TauriState<AppState>, id: Uuid, name: String) -> Result<(), String> {
+    with_manager(&state, |manager| manager.rename_group(id, name))?
 }
 
 #[tauri::command]
-pub fn delete_group(state: TauriState<AppState>, id: Uuid){
-    let mut manager = state.manager.lock().unwrap();
-    manager.delete_group(id);
-    let path = {
-        let save_path = state.save_path.lock().unwrap();
-        save_path.clone()
-    };
-
-    match manager.save_to_file(&path){
-        Ok(()) =>{},
-        Err(e) => eprintln!("Failed to save: {e}"),
-    }
+pub fn delete_group(state: TauriState<AppState>, id: Uuid) -> Result<(), String> {
+    with_manager(&state, |manager| manager.delete_group(id))
 }
 
 #[tauri::command]
-pub fn update_settings(state: TauriState<AppState>, settings: Settings) {
-    let mut manager = state.manager.lock().unwrap();
-    manager.update_settings(settings);
-    let path = {
-        let save_path = state.save_path.lock().unwrap();
-        save_path.clone()
-    };
-
-    match manager.save_to_file(&path){
-        Ok(()) =>{},
-        Err(e) => eprintln!("Failed to save: {e}"),
-    }
+pub fn update_settings(state: TauriState<AppState>, settings: Settings) -> Result<(), String> {
+    with_manager(&state, |manager| manager.update_settings(settings))
 }
 
 #[tauri::command]
@@ -392,7 +193,7 @@ pub fn import_board(state: TauriState<AppState>, import_path: String)-> Result<(
     let save_path = state.save_path.lock().unwrap().clone();
 
     let mut manager = state.manager.lock().unwrap();
-     
+
     //need to replace the in memory state
     *manager = import;
 
@@ -440,7 +241,9 @@ pub fn change_storage_location(state: TauriState<AppState>, chosen_folder: Strin
         .map_err(|e| format!("Failed to copy to new location: {e}"))?;
 
     //we write the config so next launch the app knows where to look
-    let config = serde_json::json!({ "data_path": new_path.to_str().unwrap()});
+    //path name check
+    let new_path_str = new_path.to_str().ok_or_else(|| "Folder path character issue".to_string())?;
+    let config = serde_json::json!({ "data_path": new_path_str });
 
     std::fs::write(&state.config_path, config.to_string())
         .map_err(|e| format!("Failed to write config: {e}"))?;

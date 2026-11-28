@@ -13,6 +13,7 @@ import type { AppData, MutateFn, Task, TaskState, TaskUpdate, AppMode, Category 
 import { CategoryRow } from "../components/CategoryRow";
 import { TaskDetailPanel } from "../components/TaskDetailPanel";
 import { sortTasks } from "../utils/taskUtils";
+import { api } from "../api";
 
 const NOW = () => new Date().toISOString();
 
@@ -42,7 +43,6 @@ export function MainPage({ data, mutate, mode }: Props) {
   const [selectedCatIds, setSelectedCatIds] = useState<Set<string>>(new Set());
   const lastSelectedCatRef = useRef<string | null>(null);
 
-  const BOARD_ROW_H = 214; // --cat-row-h (210px) + category-row margin-bottom (4px)
   const outerRef       = useRef<HTMLDivElement>(null);
   const boardWrapRef   = useRef<HTMLDivElement>(null);
   const boardHeaderRef = useRef<HTMLDivElement>(null);
@@ -54,8 +54,10 @@ export function MainPage({ data, mutate, mode }: Props) {
     const hdr  = boardHeaderRef.current;
     if (!wrap || !hdr) return;
     const recalc = () => {
-      const rows = Math.floor((wrap.clientHeight - hdr.offsetHeight) / BOARD_ROW_H);
-      setScrollH(hdr.offsetHeight + rows * BOARD_ROW_H);
+      const css  = getComputedStyle(document.documentElement);
+      const rowH = parseFloat(css.getPropertyValue("--cat-row-h")) + parseFloat(css.getPropertyValue("--cat-row-gap"));
+      const rows = Math.floor((wrap.clientHeight - hdr.offsetHeight) / rowH);
+      setScrollH(hdr.offsetHeight + rows * rowH);
     };
     const obs = new ResizeObserver(recalc);
     obs.observe(wrap);
@@ -160,7 +162,7 @@ export function MainPage({ data, mutate, mode }: Props) {
   const handleAddCategory = () => {
     const n = catName.trim();
     if (!n) return;
-    mutate(() => import("../api").then(m => m.api.addCategory(n)));
+    mutate(() => api.addCategory(n));
     setCatName("");
     setAddingCat(false);
   };
@@ -198,7 +200,7 @@ export function MainPage({ data, mutate, mode }: Props) {
           category_id: toCatId,
           state: colToState(toCol),
         };
-        mutate(() => import("../api").then(m => m.api.updateTasks([...selectedIds], batchUpdate)));
+        mutate(() => api.updateTasks([...selectedIds], batchUpdate));
       } else {
         const update: TaskUpdate = {
           name: null, description: null, priority: null,
@@ -207,7 +209,7 @@ export function MainPage({ data, mutate, mode }: Props) {
           category_id: catChanged ? toCatId : null,
           state:       colChanged ? colToState(toCol) : null,
         };
-        mutate(() => import("../api").then(m => m.api.updateTask(taskId, update)));
+        mutate(() => api.updateTask(taskId, update));
       }
     }
 
@@ -230,10 +232,10 @@ export function MainPage({ data, mutate, mode }: Props) {
           insertAt += 1; // dragging downward: insert after the target
         }
         const reordered = [...rest.slice(0, insertAt), ...selected, ...rest.slice(insertAt)];
-        mutate(() => import("../api").then(m => m.api.reorderCategories(withInactive(reordered))));
+        mutate(() => api.reorderCategories(withInactive(reordered)));
       } else {
         const reordered = arrayMove(activeCategories, oldIdx, newIdx);
-        mutate(() => import("../api").then(m => m.api.reorderCategories(withInactive(reordered))));
+        mutate(() => api.reorderCategories(withInactive(reordered)));
       }
     }
   };

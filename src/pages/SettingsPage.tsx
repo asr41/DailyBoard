@@ -9,6 +9,7 @@ interface Props {
   mode: AppMode;
   onSetMode: (m: AppMode) => void;
   onRefreshData: () => Promise<void>;
+  onError: (message: string) => void;
 }
 
 type HideMode = "after" | "immediately";
@@ -30,7 +31,7 @@ function buildHidePolicy(mode: HideMode, num: number, unit: HideUnit): HideCompl
     : { AfterDays:  { num_days:  num } };
 }
 
-export function SettingsPage({ data, mutate, mode, onSetMode, onRefreshData }: Props) {
+export function SettingsPage({ data, mutate, mode, onSetMode, onRefreshData, onError }: Props) {
   const init = parseHidePolicy(data.settings.hide_completed_delay);
 
   const [hideMode, setHideMode] = useState<HideMode>(init.mode);
@@ -57,9 +58,11 @@ export function SettingsPage({ data, mutate, mode, onSetMode, onRefreshData }: P
     setStorageMsg(null);
     const folder = await open({ directory: true, multiple: false }).catch(() => null);
     if (!folder || typeof folder !== "string") return;
-    await api.changeStorageLocation(folder).catch(() => {});
-    setStoragePath(folder);
-    setStorageMsg("Location changed.");
+    try {
+      await api.changeStorageLocation(folder);
+      setStoragePath(folder);
+      setStorageMsg("Location changed.");
+    } catch (e) { onError(String(e)); }
   };
 
   const handleExport = async () => {
@@ -70,8 +73,10 @@ export function SettingsPage({ data, mutate, mode, onSetMode, onRefreshData }: P
       filters: [{ name: "JSON", extensions: ["json"] }],
     }).catch(() => null);
     if (path) {
-      await api.exportBoard(path).catch(() => {});
-      setExportMsg("Board exported.");
+      try {
+        await api.exportBoard(path);
+        setExportMsg("Board exported.");
+      } catch (e) { onError(String(e)); }
     }
     setExportBusy(false);
   };
@@ -91,14 +96,16 @@ export function SettingsPage({ data, mutate, mode, onSetMode, onRefreshData }: P
     if (!path) return;
     setImportPending(null);
     setImportBusy(true);
-    if (merge) {
-      await api.importBoardMerge(path).catch(() => {});
-    } else {
-      await api.importBoard(path).catch(() => {});
-    }
+    try {
+      if (merge) {
+        await api.importBoardMerge(path);
+      } else {
+        await api.importBoard(path);
+      }
+      setImportMsg(merge ? "Board merged." : "Board replaced.");
+    } catch (e) { onError(String(e)); }
     await onRefreshData();
     setImportBusy(false);
-    setImportMsg(merge ? "Board merged." : "Board replaced.");
   };
 
   const save = (patch: {
@@ -114,7 +121,7 @@ export function SettingsPage({ data, mutate, mode, onSetMode, onRefreshData }: P
       hide_completed_delay:       buildHidePolicy(hm, hn, hu),
       auto_clear_completed_days:  cm === "never" ? null : cn,
     };
-    mutate(() => import("../api").then(m => m.api.updateSettings(settings)));
+    mutate(() => api.updateSettings(settings));
   };
 
   const RadioDot = ({ on }: { on: boolean }) => (

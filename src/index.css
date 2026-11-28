@@ -14,6 +14,7 @@ html, body, #root { height: 100%; overflow: hidden; }
   --danger:        #e05555;
   --purple:        #9b6dff;
   --cat-row-h:     210px;
+  --cat-row-gap:   4px;
 }
 
 /* All native selects use dark chrome so option lists don't flash white */
@@ -69,7 +70,7 @@ body {
 .board-headers { display: grid; grid-template-columns: 80px 1fr 1fr 1fr; gap: 5px; padding: 0 16px; }
 .col-header { font-size: 16px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #bbb; padding: 10px 8px 8px; }
 
-.category-row { display: grid; grid-template-columns: 80px 1fr 1fr 1fr; gap: 5px; margin-bottom: 4px; }
+.category-row { display: grid; grid-template-columns: 80px 1fr 1fr 1fr; gap: 5px; margin-bottom: var(--cat-row-gap); }
 
 /* ── Category label ─────────────────────────────────── */
 .cat-label {
@@ -438,7 +439,7 @@ body {
 /* ── Confirm dialog ─────────────────────────────────── */
 .confirm-backdrop { position: fixed; inset: 0; z-index: 599; background: rgba(0,0,0,0.5); }
 .confirm-popup { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 600; background: var(--surface-hi); border: 1px solid var(--border); border-radius: 10px; padding: 20px; box-shadow: 0 12px 40px rgba(0,0,0,0.7); width: 300px; }
-.confirm-msg { font-size: 16px; color: var(--text); margin-bottom: 16px; line-height: 1.5; }
+.confirm-msg { font-size: 16px; color: var(--text); margin-bottom: 16px; line-height: 1.5; overflow-wrap: anywhere; max-height: 50vh; overflow-y: auto; }
 .confirm-actions { display: flex; gap: 8px; justify-content: flex-end; }
 
 /* ── Date picker ─────────────────────────────────────── */

@@ -66,9 +66,17 @@ impl Manager {
         //typically use to_strign for sending to UI, to_string_pretty is formated and human readable.
         // the quesiton mark is an if opertaion failed immediatly return error from this func
         let json = serde_json::to_string_pretty(self)?;
-        //for i/o (files) pointer instide file object thus needs to be mutable unlike for vectors
-        let mut file = File::create(path)?;
-        file.write_all(json.as_bytes())?;
+        //File::create truncates the real file to 0 bytes before writing so an app crash at this time
+        //would loose everything. to prevent we wrtie a .tmp file next to it force it to disk then rename it over
+        // the original. since the rename happens in one steps it either compeltes or old version persists.
+        let tmp_path = path.with_extension("save.tmp");
+        {
+            let mut file = File::create(&tmp_path)?;
+            file.write_all(json.as_bytes())?;
+            //since write_all only reaches the OS buffer we need to wait for it to reach disk
+            file.sync_all()?;
+        } // the paranthesis makes sure theat the file is dropped so we can can rename (cant if its still open on windows)
+        std::fs::rename(&tmp_path, path)?;
         Ok(())
     }
 
@@ -197,8 +205,8 @@ impl Manager {
         }
 
         if let Some(recurrence) = update.recurrence {
-            if let Err(_) = task.set_recurrence(recurrence.interval, recurrence.unit, recurrence.day_mask, recurrence.start_date) { 
-                eprintln!("Unable to update recurrence"); 
+            if let Err(e) = task.set_recurrence(recurrence.interval, recurrence.unit, recurrence.day_mask, recurrence.start_date) { 
+                eprintln!("Unable to update recurrence: {e}"); 
             }
         }
 

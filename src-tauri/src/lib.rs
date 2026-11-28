@@ -22,6 +22,7 @@ pub struct AppState {
   //we are allowing path to be changed
   pub save_path: Mutex<PathBuf>,
   pub config_path: PathBuf,
+  pub startup_warning: Mutex<Option<String>>,
 }
 
 pub fn run() {
@@ -45,7 +46,27 @@ pub fn run() {
         default_path
     };
 
-    let mut manager = Manager::load_from_file(&save_path).unwrap_or_else(|_| Manager::new());
+    // we want to seperate file DNE from file corrupt and save back up of corrupt file so user data can be recovered
+    let mut startup_warning = None;
+    let mut manager = if !save_path.exists() {
+      Manager::new()
+    } else {
+      match Manager::load_from_file(&save_path) {
+        // yay succesful load
+        Ok(loaded_manager) => loaded_manager,
+        // frak corrupted
+        Err(error) => {
+          // DailyBoard.json -> DailyBoard.corrupt-2026-11-28--14-30-00.json
+          let time_stamp = chrono::Utc::now().format("%Y-%m-%d--%H-%M-%S");
+          let backup = save_path.with_extension(format!("corrupt-{time_stamp}.json"));
+          let message = format!("Failed to load {}: {error}. Backed up to {}", save_path.display(), backup.display());
+          eprintln!("{message}");
+          std::fs::rename(&save_path, &backup)?;
+          startup_warning = Some(message);
+          Manager::new()
+        }
+      }
+    };
     manager.check_and_reset_recurring_tasks();
     manager.check_due_date_promotions();
     manager.apply_auto_clear();
@@ -53,6 +74,7 @@ pub fn run() {
       manager: Mutex::new(manager),
       save_path:Mutex::new(save_path),
       config_path:config_path,
+      startup_warning: Mutex::new(startup_warning),
     });
 
     Ok(())
@@ -62,6 +84,7 @@ pub fn run() {
   .invoke_handler(tauri::generate_handler![
     commands::refresh_and_get_data,
     commands::get_all_data,
+    commands::take_startup_warning,
     commands::add_task,
     commands::update_task,
     commands::update_tasks,
