@@ -6,7 +6,7 @@
 
 A minimalist productivity tool designed for managing tasks and organizing daily execution.
 
-DailyBoard was originally created as a way to learn Rust and explore desktop application development. The application is built with a **Tauri + Rust backend** written entirely by human from scratch and front-end developed with assistance from **Claude Code**. (for **V1**)
+DailyBoard was originally created as a way to learn Rust and explore desktop application development. The application is built with a **Tauri + Rust backend** hand coded from scratch and front-end developed with assistance from **Claude Code**. (for **V1**)
 
 For V2 changes **Claude Code** was used to expedite the feature additions to the app.
 
