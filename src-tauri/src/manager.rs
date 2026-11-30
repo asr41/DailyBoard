@@ -691,7 +691,7 @@ impl Manager {
         self.refresh();
     }
 
-    fn refresh(&mut self){
+    pub(crate) fn refresh(&mut self){
         self.check_and_reset_recurring_tasks();
         self.check_due_date_promotions();
         self.apply_auto_clear();
@@ -702,4 +702,35 @@ impl Default for Manager {
     fn default () -> Self {
         Self::new()
     }
+}
+
+//a conditional compilation attribute, 
+// tells compiler to include a tests module only during cargo test
+#[cfg(tests)]
+//Module allows us to seperate test code and test only helpers form actual production code
+mod test {
+    // its a child module lests bring into scope private methods in parent
+    use super::*;
+
+    // test board
+    fn test_board() -> (Manager, Uuid) {
+        let mut m = Manager::new();
+        let test_cat = m.add_category("Work".to_string()).id();
+        m.add_task("a", test_cat, "");
+        m.add_task("b", test_cat, "");
+        (m, test_cat)
+    } 
+
+    #[test]
+    fn save_then_load() {
+        let (m, _) = test_board();
+        let path = std::env::temp_dir().join(format!("dailyboard-test-{}.json", Uuid::new_v4()));
+        m.save_to_file(&path).unwrap();
+        //make sure manager loaded properly ie has the 2 tasks that are in test board
+        assert_eq!(Manager::load_from_file(&path).unwrap().tasks.len(), 2);
+        //make sure that tmp is removed after save
+        assert!(!path.with_extension("save.tmp").exists());
+        std::fs::remove_file(&path).unwrap();
+    }
+
 }

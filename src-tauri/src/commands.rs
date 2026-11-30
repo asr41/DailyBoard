@@ -54,9 +54,7 @@ fn frame(manager: &Manager) -> AppData {
 //periodic refresh after startup
 pub fn refresh_and_get_data(state: TauriState<AppState>) -> Result<AppData, String> {
     with_manager(&state, |manager| {
-        manager.check_and_reset_recurring_tasks();
-        manager.check_due_date_promotions();
-        manager.apply_auto_clear();
+        manager.refresh();
         frame(manager)
     })
 }

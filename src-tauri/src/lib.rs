@@ -67,9 +67,7 @@ pub fn run() {
         }
       }
     };
-    manager.check_and_reset_recurring_tasks();
-    manager.check_due_date_promotions();
-    manager.apply_auto_clear();
+    manager.refresh();
     app.manage(AppState {
       manager: Mutex::new(manager),
       save_path:Mutex::new(save_path),

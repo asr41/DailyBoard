@@ -417,7 +417,7 @@ impl fmt::Display for State {
 }
 
 // Claud wrote some nice unit nests for days until next
-// #[cfg(test) means this module is only compiled for cargo test` so doesnt add to the release binary
+#[cfg(test)]
 mod tests {
     use super::*;
 
